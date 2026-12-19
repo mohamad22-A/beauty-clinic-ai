@@ -62,6 +62,28 @@ with col2:
 
 st.divider()
 
+def swap_face_in_video(face_path, video_path, token):
+    # قائمة مساحات مجانية بديلة لدمج الوجه في الفيديو
+    spaces = [
+        ("Mark1234/Roop-Face-Swap", "/predict"),
+        ("tonyassi/face-swap", "/swap_video"),
+        ("felixrosberg/face-swap", "/predict")
+    ]
+    last_error = ""
+    for space_name, api_endpoint in spaces:
+        try:
+            client = Client(space_name, token=token)
+            res = client.predict(
+                handle_file(face_path),
+                handle_file(video_path),
+                api_name=api_endpoint
+            )
+            return res["video"] if isinstance(res, dict) else (res[0] if isinstance(res, (list, tuple)) else res)
+        except Exception as e:
+            last_error = str(e)
+            continue
+    raise Exception(f"جميع السيرفرات المجانية مشغولة حالياً: {last_error}")
+
 if st.button("✨ ابدأ المحاكاة وصناعة فيديو ملكة الجمال 🎬", type="primary", use_container_width=True):
     if not hf_token or not hf_token.strip().startswith("hf_"):
         st.error("يرجى إدخال مفتاح Hugging Face Token صحيح في القائمة الجانبية أولاً.")
@@ -95,7 +117,7 @@ if st.button("✨ ابدأ المحاكاة وصناعة فيديو ملكة ا�
                 )
                 edited_path = result_img[0] if isinstance(result_img, (list, tuple)) else result_img
             except Exception as e:
-                st.warning(f"السيرفر المجاني لتعديل الصورة مزدحم حالياً، سيتم المتابعة باستخدام صورة الزبونة مباشرة. ({e})")
+                st.warning(f"تم استخدام الصورة مباشرة نظراً لضغط السيرفر: ({e})")
                 edited_path = temp_input_path
             
         if edited_path:
@@ -107,16 +129,9 @@ if st.button("✨ ابدأ المحاكاة وصناعة فيديو ملكة ا�
             with comp2:
                 st.image(edited_path, caption="التصور المتوقع بعد العملية", width=250)
                 
-            with st.spinner("المرحلة 2/2: جاري دمج وجه الزبونة في فيديو مسرح ملكة جمال الكون..."):
+            with st.spinner("المرحلة 2/2: جاري البحث عن سيرفر مجاني نشط لدمج وجه الزبونة في الفيديو..."):
                 try:
-                    swap_client = Client("kahramango/InsightFace-Face_Swapper-on_video", token=hf_token.strip())
-                    result_video = swap_client.predict(
-                        handle_file(edited_path),
-                        handle_file(temp_video_path),
-                        api_name="/predict"
-                    )
-                    
-                    video_output = result_video["video"] if isinstance(result_video, dict) else result_video
+                    video_output = swap_face_in_video(edited_path, temp_video_path, hf_token.strip())
                     
                     st.balloons()
                     st.subheader(f"🎉 فيديو المحاكاة النهائي للزبونة: {client_name}")
@@ -130,5 +145,5 @@ if st.button("✨ ابدأ المحاكاة وصناعة فيديو ملكة ا�
                             mime="video/mp4"
                         )
                 except Exception as e:
-                    st.warning("السيرفر المجاني لدمج الفيديو مزدحم حالياً أو يحتاج لإعادة المحاولة. تم عرض الصورة المعدلة أعلاه.")
+                    st.warning("السيرفرات المجانية لدمج الفيديو تواجه ضغطاً عالياً حالياً. يمكنك تحميل الصورة المعدلة أعلاه واستخدامها مباشرة.")
                     st.error(f"تفاصيل تقنية: {e}")
