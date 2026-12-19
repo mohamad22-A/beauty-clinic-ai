@@ -1,8 +1,7 @@
 import streamlit as st
-import requests
 from PIL import Image
 import io
-import base64
+from huggingface_hub import InferenceClient
 from gradio_client import Client, handle_file
 
 st.set_page_config(page_title="محاكي التجميل الذكي 3D", page_icon="👑", layout="wide")
@@ -65,29 +64,6 @@ with col2:
 
 st.divider()
 
-def generate_post_op_face(image_bytes, prompt, token):
-    API_URL = "https://huggingface.co"
-    headers = {
-        "Authorization": f"Bearer {token}",
-        "Content-Type": "application/json"
-    }
-    img_b64 = base64.b64encode(image_bytes).decode("utf-8")
-    
-    payload = {
-        "inputs": img_b64,
-        "parameters": {
-            "prompt": prompt,
-            "image_guidance_scale": 1.6,
-            "guidance_scale": 7.5
-        }
-    }
-    response = requests.post(API_URL, headers=headers, json=payload)
-    if response.status_code == 200:
-        return Image.open(io.BytesIO(response.content))
-    else:
-        st.error(f"خطأ من السيرفر المجاني ({response.status_code}): {response.text}")
-        return None
-
 if st.button("✨ ابدأ المحاكاة وصناعة فيديو ملكة الجمال 🎬", type="primary", use_container_width=True):
     if not hf_token:
         st.error("يرجى إدخال مفتاح Hugging Face Token في القائمة الجانبية أولاً.")
@@ -103,14 +79,22 @@ if st.button("✨ ابدأ المحاكاة وصناعة فيديو ملكة ا�
         proc_prompts = [PROCEDURES_MAP[p] for p in selected_procedures]
         full_prompt = f"Make this woman look like a beauty pageant queen after successful cosmetic surgery: {', '.join(proc_prompts)}. {doctor_notes}. Keep her original facial identity, realistic skin texture, glamorous makeup, high resolution."
         
+        edited_image = None
         with st.spinner("المرحلة 1/2: جاري تطبيق العمليات التجميلية وتوصيات الطبيب على وجه الزبونة..."):
-            img_bytes = uploaded_file.getvalue()
-            edited_image = generate_post_op_face(img_bytes, full_prompt, hf_token)
+            try:
+                inf_client = InferenceClient(token=hf_token)
+                edited_image = inf_client.image_to_image(
+                    image=uploaded_file.getvalue(),
+                    prompt=full_prompt,
+                    model="black-forest-labs/FLUX.1-Kontext-dev"
+                )
+            except Exception as e:
+                st.error(f"خطأ من السيرفر المجاني أثناء تعديل الصورة: {e}")
             
         if edited_image:
             edited_path = "temp_edited_face.png"
             edited_image.save(edited_path)
-            st.success("تم توليد صورة الزبونة بعد العمليات التجميلية!")
+            st.success("تم توليد صورة الزبونة بعد العمليات التجميلية بنجاح! ✅")
             
             comp1, comp2 = st.columns(2)
             with comp1:
@@ -139,5 +123,5 @@ if st.button("✨ ابدأ المحاكاة وصناعة فيديو ملكة ا�
                             mime="video/mp4"
                         )
                 except Exception as e:
-                    st.warning("السيرفر المجاني لدمج الفيديو مزدحم حالياً أو يحتاج لإعادة المحاولة. تم حفظ الصورة المعدلة بنجاح.")
+                    st.warning("السيرفر المجاني لدمج الفيديو مزدحم حالياً أو يحتاج لإعادة المحاولة. تم توليد الصورة المعدلة بنجاح أعلاه.")
                     st.error(f"تفاصيل تقنية: {e}")
