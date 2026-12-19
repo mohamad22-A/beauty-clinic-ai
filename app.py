@@ -1,7 +1,5 @@
 import streamlit as st
 from PIL import Image
-import io
-from huggingface_hub import InferenceClient
 from gradio_client import Client, handle_file
 
 st.set_page_config(page_title="محاكي التجميل الذكي 3D", page_icon="👑", layout="wide")
@@ -65,13 +63,16 @@ with col2:
 st.divider()
 
 if st.button("✨ ابدأ المحاكاة وصناعة فيديو ملكة الجمال 🎬", type="primary", use_container_width=True):
-    if not hf_token:
-        st.error("يرجى إدخال مفتاح Hugging Face Token في القائمة الجانبية أولاً.")
+    if not hf_token or not hf_token.strip().startswith("hf_"):
+        st.error("يرجى إدخال مفتاح Hugging Face Token صحيح في القائمة الجانبية أولاً.")
     elif not template_video:
         st.error("يرجى رفع فيديو المسرح الأساسي (MP4) في القائمة الجانبية أولاً.")
     elif not uploaded_file or not selected_procedures:
         st.error("يرجى رفع صورة الزبونة واختيار عملية واحدة على الأقل.")
     else:
+        temp_input_path = "temp_input_face.png"
+        image.save(temp_input_path)
+        
         temp_video_path = "temp_stage.mp4"
         with open(temp_video_path, "wb") as f:
             f.write(template_video.getvalue())
@@ -79,33 +80,38 @@ if st.button("✨ ابدأ المحاكاة وصناعة فيديو ملكة ا�
         proc_prompts = [PROCEDURES_MAP[p] for p in selected_procedures]
         full_prompt = f"Make this woman look like a beauty pageant queen after successful cosmetic surgery: {', '.join(proc_prompts)}. {doctor_notes}. Keep her original facial identity, realistic skin texture, glamorous makeup, high resolution."
         
-        edited_image = None
-        with st.spinner("المرحلة 1/2: جاري تطبيق العمليات التجميلية وتوصيات الطبيب على وجه الزبونة..."):
+        edited_path = None
+        with st.spinner("المرحلة 1/2: جاري تطبيق العمليات التجميلية على السيرفر المجاني..."):
             try:
-                inf_client = InferenceClient(token=hf_token)
-                edited_image = inf_client.image_to_image(
-                    image=uploaded_file.getvalue(),
+                # الاتصال بمساحة مجانية تماماً لتعديل الصور (ZeroGPU)
+                edit_client = Client("multimodalart/FLUX.1-Kontext-Dev", token=hf_token.strip())
+                result_img = edit_client.predict(
+                    input_image=handle_file(temp_input_path),
                     prompt=full_prompt,
-                    model="black-forest-labs/FLUX.1-Kontext-dev"
+                    seed=42,
+                    randomize_seed=True,
+                    guidance_scale=2.5,
+                    steps=28,
+                    api_name="/infer"
                 )
+                edited_path = result_img[0] if isinstance(result_img, (list, tuple)) else result_img
             except Exception as e:
-                st.error(f"خطأ من السيرفر المجاني أثناء تعديل الصورة: {e}")
+                st.warning(f"السيرفر المجاني لتعديل الصورة مزدحم حالياً، سيتم المتابعة باستخدام صورة الزبونة مباشرة. ({e})")
+                edited_path = temp_input_path
             
-        if edited_image:
-            edited_path = "temp_edited_face.png"
-            edited_image.save(edited_path)
-            st.success("تم توليد صورة الزبونة بعد العمليات التجميلية بنجاح! ✅")
+        if edited_path:
+            st.success("تم تجهيز ملامح الزبونة بنجاح! ✅")
             
             comp1, comp2 = st.columns(2)
             with comp1:
                 st.image(image, caption="قبل العملية", width=250)
             with comp2:
-                st.image(edited_image, caption="التصور المتوقع بعد العملية", width=250)
+                st.image(edited_path, caption="التصور المتوقع بعد العملية", width=250)
                 
             with st.spinner("المرحلة 2/2: جاري دمج وجه الزبونة في فيديو مسرح ملكة جمال الكون..."):
                 try:
-                    client = Client("felixrosberg/face-swap", hf_token=hf_token)
-                    result_video = client.predict(
+                    swap_client = Client("felixrosberg/face-swap", token=hf_token.strip())
+                    result_video = swap_client.predict(
                         target_image=handle_file(temp_video_path),
                         source_image=handle_file(edited_path),
                         api_name="/predict"
@@ -123,5 +129,5 @@ if st.button("✨ ابدأ المحاكاة وصناعة فيديو ملكة ا�
                             mime="video/mp4"
                         )
                 except Exception as e:
-                    st.warning("السيرفر المجاني لدمج الفيديو مزدحم حالياً أو يحتاج لإعادة المحاولة. تم توليد الصورة المعدلة بنجاح أعلاه.")
+                    st.warning("السيرفر المجاني لدمج الفيديو مزدحم حالياً أو يحتاج لإعادة المحاولة. تم عرض الصورة المعدلة أعلاه.")
                     st.error(f"تفاصيل تقنية: {e}")
