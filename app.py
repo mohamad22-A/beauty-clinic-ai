@@ -67,7 +67,10 @@ st.divider()
 
 def generate_post_op_face(image_bytes, prompt, token):
     API_URL = "https://huggingface.co"
-    headers = {"Authorization": f"Bearer {token}"}
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Content-Type": "application/json"
+    }
     img_b64 = base64.b64encode(image_bytes).decode("utf-8")
     
     payload = {
@@ -82,7 +85,7 @@ def generate_post_op_face(image_bytes, prompt, token):
     if response.status_code == 200:
         return Image.open(io.BytesIO(response.content))
     else:
-        st.error(f"خطأ من السيرفر المجاني: {response.text}")
+        st.error(f"خطأ من السيرفر المجاني ({response.status_code}): {response.text}")
         return None
 
 if st.button("✨ ابدأ المحاكاة وصناعة فيديو ملكة الجمال 🎬", type="primary", use_container_width=True):
@@ -93,7 +96,6 @@ if st.button("✨ ابدأ المحاكاة وصناعة فيديو ملكة ا�
     elif not uploaded_file or not selected_procedures:
         st.error("يرجى رفع صورة الزبونة واختيار عملية واحدة على الأقل.")
     else:
-        # حفظ الفيديو المرفوع مؤقتاً للمعالجة
         temp_video_path = "temp_stage.mp4"
         with open(temp_video_path, "wb") as f:
             f.write(template_video.getvalue())
