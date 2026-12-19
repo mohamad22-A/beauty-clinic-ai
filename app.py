@@ -62,27 +62,32 @@ with col2:
 
 st.divider()
 
-def swap_face_in_video(face_path, video_path, token):
-    # قائمة مساحات مجانية بديلة لدمج الوجه في الفيديو
+def swap_face_auto(face_path, video_path, token):
+    # قائمة مساحات مجانية نشطة مع تجربة استدعاء الدالة تلقائياً بدون الحاجة لاسم محدد
     spaces = [
-        ("Mark1234/Roop-Face-Swap", "/predict"),
-        ("tonyassi/face-swap", "/swap_video"),
-        ("felixrosberg/face-swap", "/predict")
+        "TonyAssi/video-face-swap",
+        "felixrosberg/face-swap",
+        "deepinsight/insightface"
     ]
     last_error = ""
-    for space_name, api_endpoint in spaces:
+    for space_name in spaces:
         try:
             client = Client(space_name, token=token)
+            # تجربة استدعاء أول دالة متاحة في السيرفر تلقائياً (fn_index=0)
             res = client.predict(
                 handle_file(face_path),
                 handle_file(video_path),
-                api_name=api_endpoint
+                fn_index=0
             )
-            return res["video"] if isinstance(res, dict) else (res[0] if isinstance(res, (list, tuple)) else res)
+            if isinstance(res, dict) and "video" in res:
+                return res["video"]
+            elif isinstance(res, (list, tuple)):
+                return res[0]
+            return res
         except Exception as e:
-            last_error = str(e)
+            last_error = f"{space_name}: {str(e)}"
             continue
-    raise Exception(f"جميع السيرفرات المجانية مشغولة حالياً: {last_error}")
+    raise Exception(last_error)
 
 if st.button("✨ ابدأ المحاكاة وصناعة فيديو ملكة الجمال 🎬", type="primary", use_container_width=True):
     if not hf_token or not hf_token.strip().startswith("hf_"):
@@ -128,10 +133,17 @@ if st.button("✨ ابدأ المحاكاة وصناعة فيديو ملكة ا�
                 st.image(image, caption="قبل العملية", width=250)
             with comp2:
                 st.image(edited_path, caption="التصور المتوقع بعد العملية", width=250)
+                with open(edited_path, "rb") as img_file:
+                    st.download_button(
+                        label="📥 تحميل الصورة المعدلة",
+                        data=img_file,
+                        file_name=f"{client_name}_edited_face.png",
+                        mime="image/png"
+                    )
                 
-            with st.spinner("المرحلة 2/2: جاري البحث عن سيرفر مجاني نشط لدمج وجه الزبونة في الفيديو..."):
+            with st.spinner("المرحلة 2/2: جاري دمج وجه الزبونة في فيديو مسرح ملكة جمال الكون..."):
                 try:
-                    video_output = swap_face_in_video(edited_path, temp_video_path, hf_token.strip())
+                    video_output = swap_face_auto(edited_path, temp_video_path, hf_token.strip())
                     
                     st.balloons()
                     st.subheader(f"🎉 فيديو المحاكاة النهائي للزبونة: {client_name}")
@@ -145,5 +157,5 @@ if st.button("✨ ابدأ المحاكاة وصناعة فيديو ملكة ا�
                             mime="video/mp4"
                         )
                 except Exception as e:
-                    st.warning("السيرفرات المجانية لدمج الفيديو تواجه ضغطاً عالياً حالياً. يمكنك تحميل الصورة المعدلة أعلاه واستخدامها مباشرة.")
+                    st.info("💡 ملاحظة: السيرفرات المجانية العامة لدمج الفيديو تحظر أحياناً الطلبات البرمجية الخارجية. يمكنك تحميل الصورة المعدلة أعلاه واستخدامها مباشرة في أداة دمج الوجوه المجانية على الويب.")
                     st.error(f"تفاصيل تقنية: {e}")
