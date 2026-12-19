@@ -42,7 +42,7 @@ col1, col2 = st.columns([1, 1.2])
 with col1:
     st.subheader("1️⃣ بيانات وصورة الزبونة")
     client_name = st.text_input("اسم الزبونة:", placeholder="مثال: سارة أحمد")
-    uploaded_file = st.file_uploader("ارفع صورة مفردة واضحة لوجه الزبونة (قبل العملية فقط):", type=["jpg", "jpeg", "png"])
+    uploaded_file = st.file_uploader("ارفع صورة لوجه واحد فقط للزبونة (قبل العملية):", type=["jpg", "jpeg", "png"])
     
     if uploaded_file:
         image = Image.open(uploaded_file)
@@ -83,12 +83,11 @@ if st.button("✨ ابدأ المحاكاة وصناعة فيديو ملكة ا�
         edited_path = None
         with st.spinner("المرحلة 1/2: جاري تطبيق العمليات التجميلية على السيرفر المجاني..."):
             try:
-                # الاتصال بمساحة مجانية تماماً لتعديل الصور (ZeroGPU)
-                edit_client = Client("multimodalart/FLUX.1-Kontext-Dev", token=hf_token.strip())
+                edit_client = Client("black-forest-labs/FLUX.1-Kontext-Dev", token=hf_token.strip())
                 result_img = edit_client.predict(
                     input_image=handle_file(temp_input_path),
                     prompt=full_prompt,
-                    seed=42,
+                    seed=0,
                     randomize_seed=True,
                     guidance_scale=2.5,
                     steps=28,
@@ -110,18 +109,20 @@ if st.button("✨ ابدأ المحاكاة وصناعة فيديو ملكة ا�
                 
             with st.spinner("المرحلة 2/2: جاري دمج وجه الزبونة في فيديو مسرح ملكة جمال الكون..."):
                 try:
-                    swap_client = Client("felixrosberg/face-swap", token=hf_token.strip())
+                    swap_client = Client("kahramango/InsightFace-Face_Swapper-on_video", token=hf_token.strip())
                     result_video = swap_client.predict(
-                        target_image=handle_file(temp_video_path),
-                        source_image=handle_file(edited_path),
+                        handle_file(edited_path),
+                        handle_file(temp_video_path),
                         api_name="/predict"
                     )
                     
+                    video_output = result_video["video"] if isinstance(result_video, dict) else result_video
+                    
                     st.balloons()
                     st.subheader(f"🎉 فيديو المحاكاة النهائي للزبونة: {client_name}")
-                    st.video(result_video)
+                    st.video(video_output)
                     
-                    with open(result_video, "rb") as file:
+                    with open(video_output, "rb") as file:
                         st.download_button(
                             label="📥 تحميل الفيديو للزبونة",
                             data=file,
