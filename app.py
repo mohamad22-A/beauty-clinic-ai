@@ -2,7 +2,6 @@ import streamlit as st
 import requests
 from PIL import Image
 import io
-import os
 import base64
 from gradio_client import Client, handle_file
 
@@ -19,9 +18,15 @@ st.title("👑 نظام المحاكاة ثلاثي الأبعاد لعمليا�
 st.write("حوّل صور الزبونة إلى فيديو واقعي على مسرح ملكة جمال الكون بناءً على العمليات المطلوبة وتوصيات الطبيب.")
 
 with st.sidebar:
-    st.header("⚙️ إعدادات السيرفر المجاني")
-    hf_token = st.text_input("أدخل مفتاح Hugging Face Token:", type="password", placeholder="hf_xxxxxxxxxxxx")
-    st.info("يتم استخدام خوادم Hugging Face المجانية لمعالجة الصور ودمج الفيديو.")
+    st.header("⚙️ إعدادات السيرفر والفيديو")
+    hf_token = st.text_input("1. أدخل مفتاح Hugging Face Token:", type="password", placeholder="hf_xxxxxxxxxxxx")
+    
+    st.divider()
+    st.subheader("🎥 فيديو المسرح الأساسي")
+    template_video = st.file_uploader("2. ارفع فيديو مسرح ملكة الجمال (MP4):", type=["mp4"])
+    if template_video:
+        st.success("تم تحميل فيديو المسرح بنجاح ✅")
+        
     st.divider()
     st.warning("⚠️ تنبيه طبي: يجب إبلاغ الزبونة أن الفيديو محاكاة تخيلية لأغراض العرض فقط.")
 
@@ -40,7 +45,7 @@ col1, col2 = st.columns([1, 1.2])
 with col1:
     st.subheader("1️⃣ بيانات وصورة الزبونة")
     client_name = st.text_input("اسم الزبونة:", placeholder="مثال: سارة أحمد")
-    uploaded_file = st.file_uploader("ارفع صورة واضحة لوجه الزبونة (أمامية وبإضاءة جيدة):", type=["jpg", "jpeg", "png"])
+    uploaded_file = st.file_uploader("ارفع صورة مفردة واضحة لوجه الزبونة (قبل العملية فقط):", type=["jpg", "jpeg", "png"])
     
     if uploaded_file:
         image = Image.open(uploaded_file)
@@ -83,11 +88,16 @@ def generate_post_op_face(image_bytes, prompt, token):
 if st.button("✨ ابدأ المحاكاة وصناعة فيديو ملكة الجمال 🎬", type="primary", use_container_width=True):
     if not hf_token:
         st.error("يرجى إدخال مفتاح Hugging Face Token في القائمة الجانبية أولاً.")
+    elif not template_video:
+        st.error("يرجى رفع فيديو المسرح الأساسي (MP4) في القائمة الجانبية أولاً.")
     elif not uploaded_file or not selected_procedures:
         st.error("يرجى رفع صورة الزبونة واختيار عملية واحدة على الأقل.")
-    elif not os.path.exists("stage_template.mp4"):
-        st.error("ملف الفيديو الأساسي 'stage_template.mp4' غير موجود في مجلد البرنامج!")
     else:
+        # حفظ الفيديو المرفوع مؤقتاً للمعالجة
+        temp_video_path = "temp_stage.mp4"
+        with open(temp_video_path, "wb") as f:
+            f.write(template_video.getvalue())
+
         proc_prompts = [PROCEDURES_MAP[p] for p in selected_procedures]
         full_prompt = f"Make this woman look like a beauty pageant queen after successful cosmetic surgery: {', '.join(proc_prompts)}. {doctor_notes}. Keep her original facial identity, realistic skin texture, glamorous makeup, high resolution."
         
@@ -110,7 +120,7 @@ if st.button("✨ ابدأ المحاكاة وصناعة فيديو ملكة ا�
                 try:
                     client = Client("felixrosberg/face-swap", hf_token=hf_token)
                     result_video = client.predict(
-                        target_image=handle_file("stage_template.mp4"),
+                        target_image=handle_file(temp_video_path),
                         source_image=handle_file(edited_path),
                         api_name="/predict"
                     )
